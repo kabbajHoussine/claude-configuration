@@ -1,0 +1,3 @@
+[test]
+# Mod tests run with `claude plugin test <mod>`, not bun test.
+pathIgnorePatterns = ["claude-config/mods/**"]

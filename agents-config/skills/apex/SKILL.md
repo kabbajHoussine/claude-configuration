@@ -2,6 +2,7 @@
 name: apex
 description: Run the configurable APEX one-shot workflow. Use when the user invokes $apex or /apex to analyze, plan, implement, optionally review code, and verify a change.
 argument-hint: "[-a] [-v] [-x] <request>"
+disable-model-invocation: true
 ---
 
 Run the APEX workflow by calling its skills in this order:
