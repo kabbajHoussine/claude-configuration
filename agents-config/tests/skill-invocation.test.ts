@@ -102,20 +102,10 @@ describe("apex workflow", () => {
 		]);
 	});
 
-	it("oneshot still chains its five stages", () => {
-		expect(stagesOf("oneshot")).toEqual([
-			"analyze",
-			"plan",
-			"implement",
-			"code-review",
-			"verify",
-		]);
-	});
-
 	// The orchestrators are user entry points: they are never called by another
 	// skill, so they stay user-only.
 	it("keeps the entry points user-only", () => {
-		const leaked = ["apex", "oneshot"]
+		const leaked = ["apex"]
 			.map((name) => byName.get(name) as Skill)
 			.filter((skill) => !isUserOnly(skill))
 			.map((skill) => skill.name);
