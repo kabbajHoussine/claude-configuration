@@ -1,131 +1,90 @@
-# dev-browser API Reference
+# dev-browser API reference (dev-browser 1.x, Puppeteer)
 
-## Playwright Page Methods
+Since dev-browser 1.0.0 (November 2026) scripts drive real Puppeteer pages, no longer Playwright. Pages from `browser.getPage()` are Puppeteer Page objects (https://pptr.dev/api/puppeteer.page) with a few dev-browser helpers added: `snapshot`, `ref`, `fill`, `shot`, `waitForLoad`. `dev-browser --help` prints the full guide of the installed version.
 
-Pages returned by `browser.getPage()` and `browser.newPage()` are full Playwright Page objects.
-Full docs: https://playwright.dev/docs/api/class-page
+Script rules:
 
-### Navigation
-
-| Method | Description |
-|--------|-------------|
-| `page.goto(url)` | Navigate to URL |
-| `page.goBack()` | Go back |
-| `page.goForward()` | Go forward |
-| `page.reload()` | Reload page |
-| `page.waitForURL(pattern)` | Wait for navigation (supports glob: `**/success`) |
-
-### Element Interaction
-
-| Method | Description |
-|--------|-------------|
-| `page.click(selector)` | Click element |
-| `page.fill(selector, value)` | Fill input field |
-| `page.type(selector, text)` | Type text character by character |
-| `page.press(selector, key)` | Press key (Enter, Tab, etc.) |
-| `page.check(selector)` | Check checkbox |
-| `page.uncheck(selector)` | Uncheck checkbox |
-| `page.selectOption(selector, value)` | Select dropdown option |
-
-### Locators (preferred for role-based targeting)
-
-| Method | Description |
-|--------|-------------|
-| `page.getByRole(role, { name })` | Target by ARIA role |
-| `page.getByText(text)` | Target by text content |
-| `page.getByLabel(label)` | Target by label |
-| `page.getByPlaceholder(text)` | Target by placeholder |
-| `page.getByTestId(id)` | Target by test ID |
-| `page.locator(selector)` | Create locator for chained actions |
-
-### Content Extraction
-
-| Method | Description |
-|--------|-------------|
-| `page.title()` | Get page title |
-| `page.url()` | Get current URL |
-| `page.textContent(selector)` | Get text content of element |
-| `page.innerHTML(selector)` | Get inner HTML of element |
-| `page.evaluate(fn)` | Run JavaScript in page context (plain JS only) |
-| `page.$$eval(selector, fn)` | Run function on all matching elements |
-| `page.$eval(selector, fn)` | Run function on first matching element |
-
-### Waiting
-
-| Method | Description |
-|--------|-------------|
-| `page.waitForSelector(selector)` | Wait for element to appear |
-| `page.waitForURL(url)` | Wait for navigation to URL |
-| `page.waitForLoadState(state)` | Wait for load state (`load`, `domcontentloaded`, `networkidle`) |
-| `page.waitForTimeout(ms)` | Wait for specified milliseconds |
-
-### Screenshots & Visual
-
-| Method | Description |
-|--------|-------------|
-| `page.screenshot()` | Capture screenshot buffer |
-| `page.screenshot({ fullPage: true })` | Full page screenshot |
-| `page.screenshot({ path: "file.png" })` | Save screenshot to path |
-
-### AI Snapshots
-
-```javascript
-const result = await page.snapshotForAI(options);
-// Returns: { full: string, incremental?: string }
-// Options: { track?: string, depth?: number, timeout?: number }
+```text
+Top-level await and `return x` work; the last expression is printed (wrap objects in parens: ({ url, title })).
+End every line with a semicolon: a line starting with ( or [ continues the previous one.
+Inside page.evaluate(fn, arg) write plain browser JS and pass values as arguments.
+Unhandled promises are not reported: await everything.
 ```
 
-- Use `snapshotForAI()` to discover page structure before interacting
-- Use `snapshotForAI({ track: "name" })` after page changes to get incremental diff
-- Read `result.full` to identify elements, then use Playwright selectors to interact
+Globals:
 
-## Sandbox Globals
+```text
+browser                      pre-connected browser handle
+console.log/info/warn/error  output to the terminal (warn/error go to stderr)
+saveFile(name, data)         write ~/.dev-browser/v1/tmp/<name>, returns the full path (bare name only: [A-Za-z0-9._-])
+readFile(name)               read ~/.dev-browser/v1/tmp/<name> as a string
+fetch, URL, Buffer, atob/btoa, crypto, setTimeout/setInterval, AbortController
+```
 
-Available in every script (NOT Node.js):
+Not available: `require()`, `import`, `process`, `fs`, `page.waitForTimeout` (use `await new Promise(r => setTimeout(r, ms))`, sparingly). Gone since 1.0: `saveScreenshot`, `writeFile`, `snapshotForAI`.
 
-| Global | Description |
-|--------|-------------|
-| `browser` | Pre-connected browser handle |
-| `console` | log, warn, error, info (routed to CLI output) |
-| `setTimeout` / `clearTimeout` | Basic timers |
-| `saveScreenshot(buf, name)` | Save screenshot buffer (async) |
-| `writeFile(name, data)` | Write file to temp dir (async) |
-| `readFile(name)` | Read file from temp dir (async) |
+Browser handle:
 
-**NOT available**: `require()`, `import()`, `process`, `fs`, `path`, `os`, `fetch`, `WebSocket`, `__dirname`, `__filename`
+```text
+browser.getPage(nameOrId)    named page, created if new (kept across runs); or an open tab by its id from listPages()
+browser.newPage()            anonymous page, NOT closed for you: prefer getPage(name)
+browser.listPages()          every tab: [{ id, name, url, title }]
+browser.closePage(name)      close and forget a named page
+```
 
-## CLI Commands
+Read the page, then act by ref:
 
-| Command | Description |
-|---------|-------------|
-| `dev-browser run <file>` | Run a script file |
-| `dev-browser install` | Install Playwright browsers (Chromium) |
-| `dev-browser install-skill` | Install skill into agent directories |
-| `dev-browser browsers` | List managed browser instances |
-| `dev-browser status` | Show daemon status |
-| `dev-browser stop` | Stop daemon and all browsers |
+```javascript
+const snap = await page.snapshot({ interactive: true, track: "checkout" }); // ARIA tree, refs like [ref=e12]
+console.log(snap.full);                       // first call: the whole tree
+await page.click("ref/e12");                  // act on a ref ("ref/eN" works as any selector)
+await page.waitForLoad();                     // wait for network and DOM to settle (never throws)
+const after = await page.snapshot({ interactive: true, track: "checkout" }); // same track + same options
+console.log(after.incremental);               // only what changed
+```
 
-## Invocation Styles
+```text
+page.snapshot()                              full ARIA tree as a string (no track)
+page.snapshot({ interactive: true })         only links, buttons, inputs, headings: use it first on big pages
+page.snapshot({ scope: "e12" })              one part of the page (a ref or CSS selector)
+page.ref("e12")                              the ElementHandle behind a ref
+```
 
-```bash
-# Heredoc (most common)
-dev-browser <<'EOF'
-const page = await browser.getPage("main");
-EOF
+Refs come from the latest snapshot and reset on navigation or reload: snapshot again, then use the new refs. On a page with stable selectors, CSS works directly: `page.click("#submit")`, and the prefixes `text/`, `aria/`, `xpath/` too (`page.click("text/Continue")`).
 
-# Script file
-dev-browser run script.js
+Page methods used most:
 
-# Pipe
-dev-browser --browser my-project < script.js
+```text
+Navigation   page.goto(url) (waits for domcontentloaded), page.goBack(), page.reload(), page.url(), page.title()
+Actions      page.click(sel), page.click(sel, { count: 2 }), page.fill(sel, value) (clears then types, React-safe),
+             page.type(sel, text) (appends), page.select(sel, value), page.hover(sel), page.focus(sel),
+             (await page.ref("e7")).uploadFile("/abs/path")
+Keyboard     page.keyboard.press("Enter"), page.keyboard.type(text); no chords: keyboard.down("Meta"),
+             keyboard.press("a"), keyboard.up("Meta")
+Mouse        page.mouse.click(x, y) with coordinates read off a viewport shot (divide by `scale` when it is below 1)
+Reading      page.$eval(sel, el => el.textContent), page.$$eval(sel, els => els.map(e => e.textContent)),
+             page.evaluate(() => document.body.innerText.slice(0, 2000))
+Waiting      page.waitForLoad(), page.waitForSelector(sel, { visible: true, timeout: 5000 }),
+             Promise.all([page.waitForNavigation({ timeout: 10000 }), page.click(sel)]),
+             page.waitForFunction(fn, { timeout }), page.waitForResponse(fn), page.waitForRequest(fn)
+Screenshots  page.shot() -> { path, width, height, scale }, page.shot({ name: "x.png", fullPage: true, clip: {...} })
+```
 
-# Connect to external Chrome
-dev-browser --connect http://localhost:9222 <<'EOF'
-const page = await browser.getPage("main");
-EOF
+`page.click`, `fill`, `type` and `select` never wait for the element: they throw at once when it is missing. Wait first, or use `page.locator(sel).setTimeout(3000).click()`. Calls inside a script time out after 5 s (navigation 15 s); the whole run after 30 s unless you pass `--timeout`.
 
-# Auto-discover Chrome
-dev-browser --connect <<'EOF'
-const page = await browser.getPage("main");
-EOF
+Dialogs (alert, confirm) are dismissed automatically; to answer one, register `page.on("dialog", d => d.accept())` before the click.
+
+CLI:
+
+```text
+dev-browser <<'JS' ... JS                                   run a script from stdin (default named browser)
+dev-browser run script.js                                   run a script file
+dev-browser -e '...'                                        run one line
+dev-browser --browser NAME ...                              separate persistent profile
+dev-browser --connect http://127.0.0.1:9222 ...             attach to a running Chrome (bare --connect = auto-discover)
+dev-browser --headless ...                                  headless Chromium
+dev-browser --timeout 60 ...                                longer deadline for the whole run (default 30 s)
+dev-browser pages | status | stop                           list tabs, inspect or stop the background daemon
+dev-browser help <topic>                                    snapshot, refs, forms, waiting, screenshots, errors...
+dev-browser install | install-skill | browsers               install Chrome for Testing, the skill, list browsers
 ```
